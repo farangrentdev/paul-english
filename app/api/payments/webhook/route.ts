@@ -30,17 +30,20 @@ export async function POST(req: Request) {
 
   const payment = await prisma.payment.findUnique({ where: { yookassaId: yooId } });
   if (!payment) return NextResponse.json({ ok: true, note: "unknown payment" });
+  if (payment.status === "paid") return NextResponse.json({ ok: true, note: "already paid" });
 
   if (verified.paid && verified.status === "succeeded") {
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: { status: "paid", paidAt: new Date() },
-    });
-    await prisma.user.update({
-      where: { id: payment.userId },
-      data: { packageName: payment.packageName },
-    });
-    // Начисляем занятия пакета на баланс ученика.
+    await prisma.$transaction([
+      prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: "paid", paidAt: new Date() },
+      }),
+      prisma.user.update({
+        where: { id: payment.userId },
+        data: { packageName: payment.packageName },
+      }),
+    ]);
+    // Начисляем занятия пакета на баланс ученика (идемпотентно по paymentId).
     await createPurchaseForPayment(payment.id);
   } else if (verified.status === "canceled") {
     await prisma.payment.update({

@@ -35,6 +35,14 @@ export function ScheduleGrid({
 
   const key = (date: string, time: string) => `${date}|${time}`;
 
+  // Для мобильной версии — выбираем первый день, где есть свободные слоты (или первый день недели).
+  const firstFreeDay =
+    days.find((d) => times.some((t) => cells[key(d.key, t)]?.state === "free"))?.key ??
+    days[0]?.key ??
+    "";
+  const [activeDayKey, setActiveDayKey] = useState<string>(firstFreeDay);
+  const activeDay = days.find((d) => d.key === activeDayKey) ?? days[0];
+
   const pick = (day: Day, time: string) => {
     const cell = cells[key(day.key, time)];
     if (!cell || cell.state !== "free" || !cell.id) return;
@@ -70,10 +78,11 @@ export function ScheduleGrid({
 
   return (
     <>
-      {flash && <div className="flash" style={{ marginBottom: 16 }}>✓ {flash}</div>}
+      {flash && <div className="flash flash--ok" style={{ marginBottom: 16 }}>✓ {flash}</div>}
       {error && <p className="error-text" style={{ marginBottom: 14 }}>{error}</p>}
 
-      <div className="sch" style={{ gridTemplateColumns: `72px repeat(${days.length}, 1fr)` }}>
+      {/* Десктопная и планшетная сетка */}
+      <div className="sch sch--desktop" style={{ gridTemplateColumns: `72px repeat(${days.length}, 1fr)` }}>
         <div className="sch__corner muted upper">время</div>
         {days.map((d) => (
           <div className="sch__day" key={d.key}>
@@ -92,13 +101,13 @@ export function ScheduleGrid({
                 cell.state === "free" ? "s-free" :
                 cell.state === "mine" ? "s-mine" : "s-booked";
               const label =
-                cell.state === "free" ? (isSel ? "выбрано" : "") :
-                cell.state === "mine" ? "★ ты" :
-                cell.state === "booked" ? "—" : "";
+                cell.state === "free" ? (isSel ? "выбрано" : "свободно") :
+                cell.state === "mine" ? "★ ваша" :
+                cell.state === "booked" ? "занято" : "";
               const dim =
-                cell.state === "none" ? 0.3 :
-                cell.state === "past" ? 0.45 :
-                cell.state === "closed" ? 0.55 : undefined;
+                cell.state === "none" ? 0.28 :
+                cell.state === "past" ? 0.42 :
+                cell.state === "closed" ? 0.52 : undefined;
               return (
                 <button
                   key={d.key}
@@ -120,6 +129,53 @@ export function ScheduleGrid({
         ))}
       </div>
 
+      {/* Мобильный вид: выбор дня + список слотов */}
+      {activeDay && (
+        <div className="sch-mob">
+          <div className="sch-mob__days">
+            {days.map((d) => {
+              const freeCount = times.filter((t) => cells[key(d.key, t)]?.state === "free").length;
+              return (
+                <button
+                  key={d.key}
+                  className={"sch-mob__day" + (d.key === activeDay.key ? " on" : "")}
+                  onClick={() => setActiveDayKey(d.key)}
+                >
+                  <b>{d.dayLabel}</b>
+                  <span>{d.dateLabel}</span>
+                  {freeCount > 0 && <i className="sch-mob__dot" aria-label={`${freeCount} свободно`} />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="sch-mob__slots">
+            {times.map((t) => {
+              const cell = cells[key(activeDay.key, t)] ?? { state: "none" as CellState };
+              if (cell.state === "none") return null;
+              const isSel = sel?.day.key === activeDay.key && sel?.time === t;
+              const cls =
+                cell.state === "free" ? "s-free" :
+                cell.state === "mine" ? "s-mine" : "s-booked";
+              return (
+                <button
+                  key={t}
+                  className={"sch__slot sch-mob__slot " + cls + (isSel ? " sel" : "")}
+                  disabled={cell.state !== "free"}
+                  onClick={() => pick(activeDay, t)}
+                >
+                  <span className="mono-num">{t}</span>
+                  <span style={{ fontSize: 12, opacity: 0.85 }}>
+                    {cell.state === "free" ? (isSel ? "выбрано" : "свободно") :
+                     cell.state === "mine" ? "★ ваша запись" :
+                     cell.state === "past" ? "прошло" : "занято"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <p className="muted" style={{ marginTop: 18, fontSize: 14 }}>
         Нет удобного времени?{" "}
         <button className="linklike" onClick={openBook}>Оставь заявку</button> — подберём индивидуально.
@@ -135,7 +191,6 @@ export function ScheduleGrid({
               </div>
             </div>
 
-            {/* Кто занимается — показываем, только если на аккаунте несколько человек */}
             {isAuthed && members.length > 1 && (
               <div className="field" style={{ minWidth: 220 }}>
                 <label>Кто занимается</label>
@@ -150,7 +205,7 @@ export function ScheduleGrid({
             )}
 
             <div className="row gap12 center">
-              <button className="btn btn--ghost btn--sm" onClick={() => setSel(null)} disabled={busy}>Отмена</button>
+              <button className="btn btn--soft btn--sm" onClick={() => setSel(null)} disabled={busy}>Отмена</button>
               <button className="btn btn--accent" onClick={confirm} disabled={busy}>
                 {busy
                   ? "Бронируем…"

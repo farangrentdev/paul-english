@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { syncLessonUsage } from "@/lib/packages";
+import { saveUpload } from "@/lib/upload";
 
 async function assertAdmin() {
   const session = await auth();
@@ -60,7 +61,7 @@ export async function updateStudent(id: string, formData: FormData) {
   if (password) data.passwordHash = await bcrypt.hash(password, 10);
   await prisma.user.update({ where: { id }, data });
   revalidatePath(`/admin/students/${id}`);
-  redirect(`/admin/students/${id}`);
+  redirect(`/admin/students/${id}?tab=profile&saved=1`);
 }
 
 export async function deleteStudent(id: string) {
@@ -80,10 +81,12 @@ export async function addLesson(userId: string, formData: FormData) {
       time: str(formData, "time"),
       topic: str(formData, "topic"),
       status: str(formData, "status") || "plan",
+      meetingUrl: str(formData, "meetingUrl") || null,
       order: int(formData, "order"),
     },
   });
   revalidatePath(`/admin/students/${userId}`);
+  revalidatePath("/cabinet");
 }
 
 export async function deleteLesson(userId: string, id: string) {
@@ -173,31 +176,47 @@ export async function addJournal(userId: string, formData: FormData) {
       topic: str(formData, "topic"),
       mark: str(formData, "mark"),
       note: str(formData, "note"),
+      homework: str(formData, "homework") || null,
       order: int(formData, "order"),
     },
   });
   revalidatePath(`/admin/students/${userId}`);
+  revalidatePath("/cabinet");
 }
 
 export async function deleteJournal(userId: string, id: string) {
   await assertAdmin();
   await prisma.journalEntry.delete({ where: { id } });
   revalidatePath(`/admin/students/${userId}`);
+  revalidatePath("/cabinet");
 }
 
 export async function addMaterial(userId: string, formData: FormData) {
   await assertAdmin();
+  let fileUrl = str(formData, "fileUrl") || null;
+  let size = str(formData, "size");
+  let tag = str(formData, "tag");
+
+  const file = formData.get("file");
+  if (file instanceof File && file.size > 0) {
+    const uploaded = await saveUpload(file, "material");
+    fileUrl = uploaded.url;
+    if (!size) size = uploaded.sizeLabel;
+    if (!tag) tag = uploaded.ext;
+  }
+
   await prisma.studentMaterial.create({
     data: {
       userId,
-      tag: str(formData, "tag"),
-      title: str(formData, "title"),
-      size: str(formData, "size"),
-      fileUrl: str(formData, "fileUrl") || null,
+      tag: tag || "Файл",
+      title: str(formData, "title") || "Материал",
+      size: size || "—",
+      fileUrl,
       order: int(formData, "order"),
     },
   });
   revalidatePath(`/admin/students/${userId}`);
+  revalidatePath("/cabinet");
 }
 
 export async function deleteStudentMaterial(userId: string, id: string) {

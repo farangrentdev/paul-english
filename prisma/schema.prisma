@@ -21,6 +21,7 @@ model SiteSettings {
   tagline       String   @default("Английский, который наконец-то заговорит")
   awards        String   @default("[]") // JSON: string[]
   heroPhotoUrl  String   @default("/uploads/pavel.jpg")
+  aboutPhotoUrl String?  // отдельное фото для блока «Обо мне» (если пусто — heroPhotoUrl)
   heroBadge     String   @default("«Учитель\nгода» ×4") // жёлтый круглый бейдж на фото
   aboutLead     String   @default("")
   aboutBody     String   @default("[]") // JSON: string[] (абзацы)
@@ -86,6 +87,7 @@ model TeamMember {
   hero     Boolean @default(false)
   // Участвует в онлайн-записи: у такого педагога есть своё расписание.
   takesBookings Boolean @default(false)
+  meetingUrl    String? // ссылка на Zoom / Meet / Telemost для кнопки «Подключиться»
   order    Int     @default(0)
 
   workingSlots WorkingSlot[]
@@ -216,19 +218,23 @@ model Lesson {
   purchase   PackagePurchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
   purchaseId String?
   countedAt  DateTime? // когда занятие фактически списали — защита от двойного списания
+  meetingUrl String?   // персональная ссылка на урок (переопределяет ссылку педагога)
 
   slot ScheduleSlot?
+
+  @@index([userId, date])
 }
 
 model JournalEntry {
-  id     String @id @default(cuid())
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId String
-  date   String
-  topic  String
-  mark   String
-  note   String
-  order  Int    @default(0)
+  id       String  @id @default(cuid())
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  date     String
+  topic    String
+  mark     String
+  note     String
+  homework String? // домашнее задание к следующему уроку
+  order    Int     @default(0)
 }
 
 model StudentMaterial {
@@ -255,6 +261,8 @@ model Payment {
   paidAt      DateTime?
 
   purchase PackagePurchase?
+
+  @@index([userId, status])
 }
 
 // Стандартное расписание преподавателя: какие окошки он в принципе ведёт.

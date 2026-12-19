@@ -37,6 +37,8 @@ yarn-error.log*
 # SQLite база и Prisma-артефакты
 prisma/*.db
 prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
 *.db
 
 # Загруженные через админку файлы (кроме сид-фото)

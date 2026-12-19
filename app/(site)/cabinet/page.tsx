@@ -8,26 +8,29 @@ import { getBalances } from "@/lib/packages";
 
 export const metadata = { title: "Личный кабинет — Paul English" };
 
+const VALID_TABS = new Set(["home", "sched", "journal", "mats", "pay"]);
+
 export default async function CabinetPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paid?: string }>;
+  searchParams: Promise<{ paid?: string; tab?: string }>;
 }) {
   const session = await auth();
   if (!session?.user) return <CabinetLogin />;
 
-  const { paid } = await searchParams;
+  const { paid, tab } = await searchParams;
+  const initialTab = tab && VALID_TABS.has(tab) ? tab : "home";
 
   // У администратора нет ученического профиля — не показываем пустой кабинет.
   if (session.user.role === "admin") {
     return (
       <div className="page cab-login">
-        <div className="cab-login__card card card--shadow">
+        <div className="cab-login__card card--soft">
           <span className="tag tag--ink">Вы вошли как администратор</span>
-          <h1 className="display" style={{ fontSize: 38, lineHeight: 0.95, margin: "14px 0 6px" }}>
+          <h1 className="display" style={{ fontSize: 38, lineHeight: 0.95, margin: "14px 0 8px" }}>
             Это кабинет ученика
           </h1>
-          <p className="muted" style={{ marginBottom: 20 }}>
+          <p className="muted" style={{ marginBottom: 22 }}>
             У администратора нет расписания и журнала. Управление школой — в админке.
           </p>
           <Link className="btn btn--accent btn--lg" href="/admin" style={{ width: "100%", justifyContent: "center" }}>
@@ -43,7 +46,7 @@ export default async function CabinetPage({
     prisma.lesson.findMany({
       where: { userId: session.user.id },
       orderBy: [{ date: "asc" }, { order: "asc" }],
-      include: { member: true, teacher: true },
+      include: { member: true, teacher: true, slot: true },
     }),
     prisma.journalEntry.findMany({ where: { userId: session.user.id }, orderBy: { order: "asc" } }),
     prisma.studentMaterial.findMany({ where: { userId: session.user.id }, orderBy: { order: "asc" } }),
@@ -66,27 +69,41 @@ export default async function CabinetPage({
   }
 
   const lessonsLeft = balances.reduce((sum, b) => sum + b.left, 0);
+  const lessonsTotal = balances.reduce((sum, b) => sum + b.total, 0);
   const stats = {
     journal: journal.length,
     upcoming: lessons.filter((l) => l.status !== "done" && l.status !== "canceled").length,
     lastMark: journal[0]?.mark ?? "—",
     left: lessonsLeft,
+    total: lessonsTotal,
   };
 
   return (
     <CabinetDashboard
       name={user.name}
       packageName={user.packageName}
+      initialTab={initialTab}
       lessons={lessons.map((l) => ({
         id: l.id,
         time: l.time,
         dateLabel: l.dateLabel,
+        date: l.date,
         topic: l.topic,
         status: l.status,
+        memberId: l.memberId,
         memberName: l.member && !l.member.isSelf ? l.member.name : null,
         teacherName: l.teacher?.name ?? null,
+        meetingUrl: l.meetingUrl || l.teacher?.meetingUrl || null,
+        slotId: l.slot?.id ?? null,
       }))}
-      journal={journal.map((j) => ({ id: j.id, mark: j.mark, topic: j.topic, date: j.date, note: j.note }))}
+      journal={journal.map((j) => ({
+        id: j.id,
+        mark: j.mark,
+        topic: j.topic,
+        date: j.date,
+        note: j.note,
+        homework: j.homework,
+      }))}
       materials={materials.map((m) => ({ id: m.id, tag: m.tag, title: m.title, size: m.size, fileUrl: m.fileUrl }))}
       payments={payments.map((p) => ({ id: p.id, period: p.period, amount: p.amount, status: p.status, packageName: p.packageName }))}
       payTarget={payTarget}

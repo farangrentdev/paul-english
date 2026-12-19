@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth";
-import { isPast, weekdayOf, WEEKDAY_LABELS } from "@/lib/week";
+import { isPast, todayKey, weekdayOf, WEEKDAY_LABELS } from "@/lib/week";
 import { getActivePurchase } from "@/lib/packages";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+const MAX_ACTIVE_BOOKINGS = 16;
 
 /**
  * Бронь слота учеником. Сразу создаёт занятие в кабинете и у преподавателя,
@@ -15,7 +18,28 @@ export async function bookSlot(
   memberId?: string
 ): Promise<{ ok: boolean; error?: string }> {
   const session = await auth();
-  if (!session?.user) return { ok: false, error: "Нужно войти в кабинет" };
+  if (!session?.user?.id) return { ok: false, error: "Нужно войти в кабинет" };
+
+  const ip = await getClientIp();
+  const rl = checkRateLimit(`book:${session.user.id}:${ip}`, 15, 10 * 60_000);
+  if (!rl.allowed) {
+    return { ok: false, error: "Слишком много действий подряд. Подождите пару минут." };
+  }
+
+  // Защита от массового бронирования всего календаря одним аккаунтом
+  const activeBookings = await prisma.scheduleSlot.count({
+    where: {
+      bookedByUserId: session.user.id,
+      status: "booked",
+      date: { gte: todayKey() },
+    },
+  });
+  if (activeBookings >= MAX_ACTIVE_BOOKINGS) {
+    return {
+      ok: false,
+      error: `Достигнут лимит активных записей (${MAX_ACTIVE_BOOKINGS}). Напишите преподавателю, если нужно больше.`,
+    };
+  }
 
   const slot = await prisma.scheduleSlot.findUnique({
     where: { id: slotId },
@@ -25,7 +49,6 @@ export async function bookSlot(
   if (slot.status !== "open") return { ok: false, error: "Слот уже занят" };
   if (isPast(slot.date, slot.time)) return { ok: false, error: "Это время уже прошло" };
 
-  // Кто занимается: выбранный член семьи либо сам владелец аккаунта.
   let member = null;
   if (memberId) {
     member = await prisma.familyMember.findFirst({
@@ -76,14 +99,20 @@ export async function bookSlot(
   return { ok: true };
 }
 
-/** Отмена своей записи учеником. */
+/** Отмена своей предстоящей записи учеником. */
 export async function cancelMyBooking(slotId: string): Promise<{ ok: boolean; error?: string }> {
   const session = await auth();
-  if (!session?.user) return { ok: false, error: "Нужно войти" };
+  if (!session?.user?.id) return { ok: false, error: "Нужно войти" };
 
-  const slot = await prisma.scheduleSlot.findUnique({ where: { id: slotId } });
+  const slot = await prisma.scheduleSlot.findUnique({
+    where: { id: slotId },
+    include: { lesson: true },
+  });
   if (!slot || slot.bookedByUserId !== session.user.id) {
     return { ok: false, error: "Запись не найдена" };
+  }
+  if (isPast(slot.date, slot.time) || slot.lesson?.status === "done") {
+    return { ok: false, error: "Проведённое или прошедшее занятие отменить нельзя" };
   }
 
   await prisma.$transaction(async (tx) => {

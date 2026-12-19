@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { getEntity, SETTINGS_FIELDS, type Field } from "@/lib/admin/config";
 import { stringifyList } from "@/lib/json";
 import { saveUpload } from "@/lib/upload";
+import { safeUrl } from "@/lib/url";
 
 async function assertAdmin() {
   const session = await auth();
@@ -40,7 +41,7 @@ async function buildData(fields: Field[], formData: FormData) {
         .filter(Boolean)
         .map((l) => {
           const [label, url] = l.split("|").map((x) => x.trim());
-          return { label: label ?? "", url: url ?? "" };
+          return { label: label ?? "", url: safeUrl(url) ?? "" };
         });
       data[f.name] = JSON.stringify(pairs);
     } else if (f.type === "image") {
@@ -49,13 +50,17 @@ async function buildData(fields: Field[], formData: FormData) {
         const uploaded = await saveUpload(file, "image");
         data[f.name] = uploaded.url;
       } else {
-        const current = String(formData.get(`__current_${f.name}`) ?? "");
+        const current = safeUrl(String(formData.get(`__current_${f.name}`) ?? ""));
         if (current) data[f.name] = current;
         else if (!f.optional) data[f.name] = null;
       }
     } else {
       const v = String(formData.get(f.name) ?? "");
-      data[f.name] = f.optional && !v.trim() ? null : v;
+      if (f.name === "meetingUrl" || f.name === "fileUrl") {
+        data[f.name] = safeUrl(v);
+      } else {
+        data[f.name] = f.optional && !v.trim() ? null : v;
+      }
     }
   }
   return data;

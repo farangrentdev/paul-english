@@ -25,6 +25,8 @@ export async function openPeriod(
   weeks: number
 ): Promise<{ created: number }> {
   await assertAdmin();
+  const safeWeeks = Math.min(Math.max(Math.trunc(weeks) || 1, 1), 16);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(mondayKey)) return { created: 0 };
 
   const template = await prisma.workingSlot.findMany({
     where: { teacherId, enabled: true },
@@ -38,7 +40,7 @@ export async function openPeriod(
   }
 
   const rows: { teacherId: number; date: string; time: string; status: string }[] = [];
-  for (let w = 0; w < weeks; w++) {
+  for (let w = 0; w < safeWeeks; w++) {
     for (const day of weekDays(addDays(mondayKey, w * 7))) {
       for (const time of byWeekday.get(day.weekday) ?? []) {
         rows.push({ teacherId, date: day.key, time, status: "open" });

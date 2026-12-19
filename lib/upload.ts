@@ -32,6 +32,57 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
+/** Проверка magic bytes для изображений и защита от подмены HTML/SVG. */
+function verifySignature(buf: Buffer, ext: string): boolean {
+  if (buf.length < 4) return false;
+
+  // Запрещаем HTML/SVG/XML под видом других форматов (кроме явного .txt)
+  if (ext !== ".txt") {
+    const head = buf.subarray(0, 64).toString("utf8").trimStart().toLowerCase();
+    if (
+      head.startsWith("<!doctype") ||
+      head.startsWith("<html") ||
+      head.startsWith("<svg") ||
+      head.startsWith("<script")
+    ) {
+      return false;
+    }
+  }
+
+  switch (ext) {
+    case ".jpg":
+    case ".jpeg":
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    case ".png":
+      return (
+        buf.length >= 8 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47
+      );
+    case ".gif":
+      return buf.subarray(0, 4).toString("ascii") === "GIF8";
+    case ".webp":
+      return (
+        buf.length >= 12 &&
+        buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+        buf.subarray(8, 12).toString("ascii") === "WEBP"
+      );
+    case ".avif":
+      return buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp";
+    case ".pdf":
+      return buf.subarray(0, 5).toString("ascii") === "%PDF-";
+    case ".zip":
+    case ".docx":
+    case ".pptx":
+    case ".xlsx":
+      return buf[0] === 0x50 && buf[1] === 0x4b; // PK..
+    default:
+      return true;
+  }
+}
+
 export async function saveUpload(
   file: File,
   kind: UploadKind = "image"
@@ -48,6 +99,11 @@ export async function saveUpload(
     throw new Error(`Неподдерживаемый формат файла: ${rawExt || "без расширения"}`);
   }
 
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (!verifySignature(bytes, rawExt)) {
+    throw new Error(`Содержимое файла не соответствует формату ${rawExt}`);
+  }
+
   const base = path
     .basename(file.name, rawExt)
     .replace(/[^a-zA-Z0-9._-]/g, "_")
@@ -56,7 +112,6 @@ export async function saveUpload(
   const dir = path.join(process.cwd(), "public", "uploads");
   await mkdir(dir, { recursive: true });
 
-  const bytes = Buffer.from(await file.arrayBuffer());
   await writeFile(path.join(dir, filename), bytes);
 
   return {

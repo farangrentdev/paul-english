@@ -1,20 +1,37 @@
 # Caddy v2 — авто-HTTPS через Let's Encrypt.
 # Использует переменные окружения DOMAIN и EMAIL (см. docker-compose.yml).
-# Пока DNS на домен не настроен/не разошёлся, отдаёт сайт по IP по HTTP — это
-# удобно проверить деплой сразу, без ожидания DNS.
 
 {
 	email {$EMAIL:admin@pavelenglish.ru}
 }
 
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		-Via
+	}
+}
+
 # Основной сайт — по домену с авто-HTTPS.
 {$DOMAIN:paul-english.ru} www.{$DOMAIN:paul-english.ru} {
+	import security_headers
 	encode zstd gzip
 	reverse_proxy app:3000
 }
 
-# Fallback по IP/любому другому хосту (HTTP) — на время до DNS-распространения.
+# Fallback по IP/любому другому хосту (HTTP).
 :80 {
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		-Server
+		-Via
+	}
 	encode zstd gzip
 	reverse_proxy app:3000
 }

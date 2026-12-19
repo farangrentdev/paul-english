@@ -5,6 +5,7 @@ import { CabinetLogin } from "@/components/site/CabinetLogin";
 import { CabinetDashboard } from "@/components/site/CabinetDashboard";
 import type { PayTarget } from "@/components/site/Payment";
 import { getBalances } from "@/lib/packages";
+import { safeUrl } from "@/lib/url";
 
 export const metadata = { title: "Личный кабинет — Paul English" };
 
@@ -93,7 +94,7 @@ export default async function CabinetPage({
         memberId: l.memberId,
         memberName: l.member && !l.member.isSelf ? l.member.name : null,
         teacherName: l.teacher?.name ?? null,
-        meetingUrl: l.meetingUrl || l.teacher?.meetingUrl || null,
+        meetingUrl: safeUrl(l.meetingUrl) || safeUrl(l.teacher?.meetingUrl) || null,
         slotId: l.slot?.id ?? null,
       }))}
       journal={journal.map((j) => ({
@@ -104,7 +105,7 @@ export default async function CabinetPage({
         note: j.note,
         homework: j.homework,
       }))}
-      materials={materials.map((m) => ({ id: m.id, tag: m.tag, title: m.title, size: m.size, fileUrl: m.fileUrl }))}
+      materials={materials.map((m) => ({ id: m.id, tag: m.tag, title: m.title, size: m.size, fileUrl: safeUrl(m.fileUrl) }))}
       payments={payments.map((p) => ({ id: p.id, period: p.period, amount: p.amount, status: p.status, packageName: p.packageName }))}
       payTarget={payTarget}
       balances={balances}

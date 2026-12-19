@@ -5,6 +5,7 @@ import { loginAction, type LoginState } from "@/lib/actions/auth";
 import { Arrow } from "./doodles";
 
 const action = loginAction.bind(null, "/cabinet", false);
+const IS_DEV = process.env.NODE_ENV !== "production";
 
 export function CabinetLogin() {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(action, {});
@@ -12,6 +13,7 @@ export function CabinetLogin() {
   const [password, setPassword] = useState("");
 
   const fillDemo = () => {
+    if (!IS_DEV) return;
     setEmail("anna@example.com");
     setPassword("demo12345");
   };
@@ -37,9 +39,11 @@ export function CabinetLogin() {
         <button className="btn btn--accent btn--lg" style={{ width: "100%", justifyContent: "center" }} disabled={pending}>
           {pending ? "Входим…" : "Войти →"}
         </button>
-        <button type="button" className="cab-login__demo" onClick={fillDemo}>
-          подставить демо-ученика Анну
-        </button>
+        {IS_DEV && (
+          <button type="button" className="cab-login__demo" onClick={fillDemo}>
+            подставить демо-ученика Анну (dev)
+          </button>
+        )}
       </form>
       <Arrow w={120} h={90} style={{ position: "absolute", bottom: 60, right: "18%", opacity: 0.4, transform: "rotate(120deg)" }} />
     </div>

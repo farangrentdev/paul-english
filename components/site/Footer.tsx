@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { parsePairs } from "@/lib/json";
+import { safeUrl } from "@/lib/url";
 import { Logo } from "./Logo";
 
 type Settings = {
@@ -27,9 +28,13 @@ export function Footer({ settings }: { settings: Settings }) {
               Частная практика английского языка. Дети и взрослые, онлайн по всему миру и офлайн по договорённости.
             </p>
             <div className="foot__socials">
-              {socials.map((s) => (
-                <a key={s.label} href={s.url || "#"} className="foot__soc" target="_blank" rel="noreferrer">{s.label}</a>
-              ))}
+              {socials.map((s) => {
+                const href = safeUrl(s.url);
+                if (!href) return null;
+                return (
+                  <a key={s.label} href={href} className="foot__soc" target="_blank" rel="noreferrer">{s.label}</a>
+                );
+              })}
             </div>
           </div>
 

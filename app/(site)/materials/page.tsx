@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { safeUrl } from "@/lib/url";
 import { Spark } from "@/components/site/doodles";
 
 export const metadata = { title: "Материалы — Paul English" };
@@ -38,8 +39,8 @@ export default async function MaterialsPage() {
               <p className="muted" style={{ fontSize: 15, margin: "8px 0 0" }}>{m.desc}</p>
               <div className="row between center" style={{ marginTop: 18 }}>
                 <span className="muted" style={{ fontSize: 13 }}>{m.size}</span>
-                {m.fileUrl ? (
-                  <a className="btn btn--sm" href={m.fileUrl} target="_blank" rel="noreferrer" download>Скачать ↓</a>
+                {safeUrl(m.fileUrl) ? (
+                  <a className="btn btn--sm" href={safeUrl(m.fileUrl)!} target="_blank" rel="noreferrer" download>Скачать ↓</a>
                 ) : (
                   <button className="btn btn--sm" disabled>Скоро ↓</button>
                 )}

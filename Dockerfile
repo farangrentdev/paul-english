@@ -10,6 +10,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 # openssl нужен Prisma (иначе warn про libssl при generate/migrate/seed)
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends openssl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
